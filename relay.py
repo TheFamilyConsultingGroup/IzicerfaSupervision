@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
-from payment_methods import payment_label
+from payment_methods import payment_label, stripe_verified
 
 ROLE = "izicerfa_journal_reader"
 VIEW = "izicerfa_supervision.journal"
@@ -86,10 +86,11 @@ def sync(force_full=False):
                 row.pop("changed")
                 row["received"] = row["received"].astimezone(UTC).isoformat()
                 if "declared_method" in row:
-                    row["payment_method"] = payment_label(
-                        row.pop("declared_method"), row.pop("payment_gateway"),
-                        row.pop("instrument"), row.pop("card_error"),
-                    )
+                    declared, gateway, instrument, error = (row.pop(field) for field in
+                        ("declared_method", "payment_gateway", "instrument", "card_error"))
+                    label = payment_label(declared, gateway, instrument, error)
+                    row["payment_method"] = label
+                    row["stripe_verified"] = "yes" if stripe_verified(declared, gateway, instrument, label) else "no"
                 batch.append(dict(row))
             push("/internal/import", {"rows": batch})
             count += len(batch)
