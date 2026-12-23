@@ -1,6 +1,8 @@
 import unicodedata
 
 STRIPE_PROVIDERS = {"stripe", "stripe checkout", "stripe payment intent", "stripe payment element"}
+STRIPE_APPLE_PAY = "Stripe - Apple Pay"
+STRIPE_WALLET = {"stripe apple pay", "stripe applepay"}
 
 
 def normalized(value):
@@ -29,6 +31,14 @@ def payment_label(declared, gateway, instrument, error):
         return matches[0]
     if values & {"offline", "manual", "manuel", "manual donation"}:
         return "Manuel (non précisé)"
+    apple = STRIPE_WALLET | {"apple pay", "applepay"}
+    if values & apple:
+        # A wallet alone does not identify the provider. Fail closed on conflicts.
+        if (values & (STRIPE_PROVIDERS | STRIPE_WALLET)
+                and (not gateway or gateway in STRIPE_PROVIDERS | STRIPE_WALLET)
+                and values <= card | STRIPE_PROVIDERS | apple):
+            return STRIPE_APPLE_PAY
+        return "Autre"
     if declared and declared not in card | STRIPE_PROVIDERS:
         return "Autre"
     if instrument and instrument not in card:
@@ -41,6 +51,8 @@ def payment_label(declared, gateway, instrument, error):
 
 
 def stripe_verified(declared, gateway, instrument, label):
+    if label == STRIPE_APPLE_PAY:
+        return payment_label(declared, gateway, instrument, "") == STRIPE_APPLE_PAY
     providers = STRIPE_PROVIDERS | {"stripe card"}
     if label not in {"CB", "Prélèvement", "Autre", "Stripe (moyen non précisé)"}:
         return False
